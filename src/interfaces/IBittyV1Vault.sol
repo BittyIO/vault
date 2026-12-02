@@ -302,6 +302,28 @@ interface IBittyV1Vault {
     function payRelayerFee(address asset, uint256 amount) external;
 
     /**
+     * @notice Buy a year of premium from the vault's own balance; owner only, refused under a lock.
+     * @param asset A guard stablecoin, paying the guard's yearly price in whole dollars ($99 if the
+     *        guard sets none); or the vault's wrapped native coin ({gasWrappedAddress}), paying that
+     *        price at the guard's feed.
+     * @return The new end. Bought while premium, the year adds after the current end.
+     */
+    function buyPremium(address asset) external returns (uint64);
+
+    /**
+     * @notice Whether the vault pays the premium fees now: what every fee-charging adapter asks.
+     */
+    function isPremium() external view returns (bool);
+
+    function premiumUntil() external view returns (uint64);
+
+    /**
+     * @notice The vault's current run of premium, `since` to `until`; (0, 0) if it never bought any.
+     *         A run that has ended still answers, so a gain earned during it keeps its premium share.
+     */
+    function premiumPeriod() external view returns (uint64 since, uint64 until);
+
+    /**
      * @notice Auto yield an asset.
      * @param asset The address of the asset to auto yield.
      * @param amount How much to deposit, capped at the free balance; the rest stays, e.g. as a fee float.

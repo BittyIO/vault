@@ -102,10 +102,20 @@ library MarketTradeLogic {
         {
             IERC20(sellToken).forceApprove(clone, type(uint256).max);
         }
-        bytes memory data = abi.encode(sellToken, sellAmount, buyToken, buyAmountMin, path);
+        bytes memory data = _withPremium(abi.encode(sellToken, sellAmount, buyToken, buyAmountMin, path));
         IBittyV1MarketTradeProtocol(clone).swap{value: sellToken == address(0) ? sellAmount : 0}(data, address(this));
         _settleMarketTrade(legs, info, lossAllowance);
         _setTrading(false);
+    }
+
+    /**
+     * A premium vault says so with one word, 1, after the swap's encoding, which the vault builds and
+     * the caller cannot touch. An adapter from before premium ignores it; a vault that is not premium
+     * appends nothing, so its swap costs what it did.
+     */
+    function _withPremium(bytes memory data) private view returns (bytes memory) {
+        if (block.timestamp >= BittyStorage.vault().premiumUntil) return data;
+        return bytes.concat(data, bytes32(uint256(1)));
     }
 
     function marketBuy(
@@ -127,7 +137,7 @@ library MarketTradeLogic {
         if (sellToken != address(0) && IERC20(sellToken).allowance(address(this), clone) < sellAmountMax) {
             IERC20(sellToken).forceApprove(clone, type(uint256).max);
         }
-        bytes memory data = abi.encode(sellToken, sellAmountMax, buyToken, buyAmount, reversedPath);
+        bytes memory data = _withPremium(abi.encode(sellToken, sellAmountMax, buyToken, buyAmount, reversedPath));
         IBittyV1MarketTradeProtocol(clone).swapExactOut(data, address(this));
         _settleMarketTrade(legs, info, lossAllowance);
         _setTrading(false);

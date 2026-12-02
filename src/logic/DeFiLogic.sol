@@ -28,7 +28,8 @@ import {
     NotRegistered,
     Deprecated
 } from "../interfaces/IBittyV1Vault.sol";
-import {BittyStorage, DeFiStorage, ProtocolInstance} from "./BittyStorage.sol";
+import {BittyStorage, DeFiStorage, ProtocolInstance, VaultStorage} from "./BittyStorage.sol";
+import {IBittyV1PremiumAdapter} from "../interfaces/IBittyV1PremiumAdapter.sol";
 import {IBittyV1Owner} from "../interfaces/IBittyV1Owner.sol";
 import {RiskLogic} from "./RiskLogic.sol";
 import {LockLib} from "./LockLib.sol";
@@ -219,7 +220,9 @@ library DeFiLogic {
             revert ProtocolNotNewer();
         }
         UUPSUpgradeable(instance).upgradeToAndCall(newImplementation, "");
-        ++$.clonedProtocols[lineage].version;
+        ProtocolInstance storage record = $.clonedProtocols[lineage];
+        ++record.version;
+        record.premium = _supportsPremium(instance);
     }
 
     function updateAssets(address[] calldata addAssets, address[] calldata removeAssets) external {
@@ -340,6 +343,13 @@ library DeFiLogic {
         address clone = instance.clone;
         if (clone == address(0)) revert InvalidWithdrawableProtocol();
         _approveReceiptToken($, instance, assetAddress); // no balance check to save gas
+        if (instance.premium) {
+            (uint64 since, uint64 until) = _premiumPeriod();
+            // An ended run still counts: the gain earned during it keeps its premium share.
+            if (until != 0) {
+                return IBittyV1PremiumAdapter(clone).premiumWithdraw(assetAddress, amount, recipient, since, until);
+            }
+        }
         return IBittyV1Yield(clone).withdraw(assetAddress, amount, recipient);
     }
 
@@ -487,17 +497,47 @@ library DeFiLogic {
 
     function _instance(DeFiStorage storage $, address protocol) private view returns (ProtocolInstance memory) {
         bytes32 lineage = _lineageOf(protocol);
-        if (lineage == bytes32(0)) return ProtocolInstance({clone: address(0), version: 0});
+        if (lineage == bytes32(0)) return ProtocolInstance({clone: address(0), version: 0, premium: false});
         return $.clonedProtocols[lineage];
     }
 
     function _cloneProtocol(DeFiStorage storage $, address protocol) internal returns (address clone) {
+        (clone,) = _clonePremium($, protocol);
+    }
+
+    /**
+     * @dev {_cloneProtocol}, and whether the clone takes the premium calls - one read of the same word.
+     */
+    function _clonePremium(DeFiStorage storage $, address protocol) internal returns (address clone, bool premium) {
         bytes32 lineage = IBittyV1Protocol(protocol).protocolLineage();
         if (lineage == bytes32(0)) revert ProtocolLineageMismatch();
-        clone = $.clonedProtocols[lineage].clone;
-        if (clone != address(0)) return clone;
+        ProtocolInstance storage record = $.clonedProtocols[lineage];
+        clone = record.clone;
+        if (clone != address(0)) return (clone, record.premium);
         clone = address(new ERC1967Proxy(protocol, abi.encodeCall(IBittyV1Protocol.initialize, (address(this)))));
-        $.clonedProtocols[lineage].clone = clone;
+        premium = _supportsPremium(clone);
+        record.clone = clone;
+        record.premium = premium;
+    }
+
+    /**
+     * @dev Without reverting, so no answer can stop the vault cloning or upgrading an adapter: one from
+     *      before premium has no {supportsPremium}, and a word that is not a bool would make a bool
+     *      decode revert, so only exactly 1 is a yes.
+     */
+    function _supportsPremium(address clone) private view returns (bool) {
+        (bool ok, bytes memory ret) = clone.staticcall(abi.encodeCall(IBittyV1PremiumAdapter.supportsPremium, ()));
+        return ok && ret.length >= 32 && abi.decode(ret, (uint256)) == 1;
+    }
+
+    /**
+     * @dev The premium period the yield adapters split a gain by; (0, 0) for a vault that never bought
+     *      premium, which then never reads {VaultStorage-premiumSince}.
+     */
+    function _premiumPeriod() private view returns (uint64 since, uint64 until) {
+        VaultStorage storage v = BittyStorage.vault();
+        until = v.premiumUntil;
+        if (until != 0) since = v.premiumSince;
     }
 
     function _getReceiptToken(address protocol, address asset) private view returns (address) {

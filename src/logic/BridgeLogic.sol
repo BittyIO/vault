@@ -15,6 +15,7 @@ import {
     BridgeToSelf
 } from "../interfaces/IBittyV1DeFi.sol";
 import {AddressZero, AmountIsZero, Deprecated} from "../interfaces/IBittyV1Vault.sol";
+import {IBittyV1PremiumAdapter} from "../interfaces/IBittyV1PremiumAdapter.sol";
 import {BittyStorage, DeFiStorage, TimelockedValue, VaultStorage} from "./BittyStorage.sol";
 import {DeFiLogic} from "./DeFiLogic.sol";
 import {MarketTradeLogic} from "./MarketTradeLogic.sol";
@@ -76,15 +77,19 @@ library BridgeLogic {
         VaultStorage storage v = BittyStorage.vault();
         address token = asset == address(0) ? v.gasWrapped : asset;
         MarketTradeInfo memory info = _info(protocol, token, amount);
-        address clone = DeFiLogic._cloneProtocol(BittyStorage.defi(), protocol);
+        (address clone, bool premium) = _clone(protocol);
         uint256 before = IERC20(token).balanceOf(address(this));
         uint256 received;
         if (asset == address(0)) {
             WETH(payable(token)).withdraw(amount);
-            received = IBittyV1BridgeAdapter(clone).bridge{value: amount}(address(0), amount, fee, data);
+            received = premium
+                ? IBittyV1PremiumAdapter(clone).premiumBridge{value: amount}(address(0), amount, fee, data)
+                : IBittyV1BridgeAdapter(clone).bridge{value: amount}(address(0), amount, fee, data);
         } else {
             IERC20(token).forceApprove(clone, amount);
-            received = IBittyV1BridgeAdapter(clone).bridge(token, amount, fee, data);
+            received = premium
+                ? IBittyV1PremiumAdapter(clone).premiumBridge(token, amount, fee, data)
+                : IBittyV1BridgeAdapter(clone).bridge(token, amount, fee, data);
             _clearAllowance(token, clone);
         }
         if (IERC20(token).balanceOf(address(this)) + amount != before) revert BridgeAmountMismatch();
@@ -111,9 +116,9 @@ library BridgeLogic {
     ) internal {
         if (recipient == 0) revert AddressZero();
         if (recipient == bytes32(uint256(uint160(address(this))))) revert BridgeToSelf();
-        address clone = _open(protocol, asset, amount);
+        (address clone, bool premium) = _open(protocol, asset, amount);
         PaymentLogic.meterBridgeOut(asset, amount);
-        uint256 received = _out(clone, asset, amount, fee, destinationChainId, recipient, data);
+        uint256 received = _out(clone, premium, asset, amount, fee, destinationChainId, recipient, data);
         emit IBittyV1DeFi.BridgedTo(protocol, asset, destinationChainId, recipient, amount, fee, received, data);
     }
 
@@ -135,8 +140,8 @@ library BridgeLogic {
         bytes calldata data
     ) internal {
         bytes32 recipient = WhitelistLogic.payableRecipientOn(id, destinationChainId);
-        address clone = _open(protocol, asset, amount);
-        uint256 received = _out(clone, asset, amount, fee, destinationChainId, recipient, data);
+        (address clone, bool premium) = _open(protocol, asset, amount);
+        uint256 received = _out(clone, premium, asset, amount, fee, destinationChainId, recipient, data);
         emit IBittyV1DeFi.WhitelistedRecipientBridged(
             id, protocol, asset, destinationChainId, recipient, amount, fee, received
         );
@@ -148,6 +153,7 @@ library BridgeLogic {
      */
     function _out(
         address clone,
+        bool premium,
         address asset,
         uint256 amount,
         uint256 fee,
@@ -157,7 +163,9 @@ library BridgeLogic {
     ) private returns (uint256 received) {
         uint256 before = IERC20(asset).balanceOf(address(this));
         IERC20(asset).forceApprove(clone, amount);
-        received = IBittyV1BridgeAdapter(clone).bridgeTo(asset, amount, fee, destinationChainId, recipient, data);
+        received = premium
+            ? IBittyV1PremiumAdapter(clone).premiumBridgeTo(asset, amount, fee, destinationChainId, recipient, data)
+            : IBittyV1BridgeAdapter(clone).bridgeTo(asset, amount, fee, destinationChainId, recipient, data);
         _clearAllowance(asset, clone);
         if (IERC20(asset).balanceOf(address(this)) + amount != before) revert BridgeAmountMismatch();
     }
@@ -184,9 +192,18 @@ library BridgeLogic {
      * @dev {_info}'s checks, for an ERC-20 going to someone else's address, and the vault's clone
      *      of the adapter.
      */
-    function _open(address protocol, address asset, uint256 amount) private returns (address) {
+    function _open(address protocol, address asset, uint256 amount) private returns (address, bool) {
         _info(protocol, asset, amount);
-        return DeFiLogic._cloneProtocol(BittyStorage.defi(), protocol);
+        return _clone(protocol);
+    }
+
+    /**
+     * @dev The vault's clone of the adapter, and whether to call its premium function: only while the
+     *      vault is premium, and only on a clone that has one.
+     */
+    function _clone(address protocol) private returns (address clone, bool premium) {
+        (clone, premium) = DeFiLogic._clonePremium(BittyStorage.defi(), protocol);
+        premium = premium && block.timestamp < BittyStorage.vault().premiumUntil;
     }
 
     function _clearAllowance(address token, address clone) private {

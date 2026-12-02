@@ -58,3 +58,11 @@ uint256 constant ANY_EVM_CHAIN = type(uint256).max;
 // chain the guard has not marked is not one, so a new EVM chain needs only the guard's word, and
 // TRON or Solana, never marked, are never sent an EVM recipient's money.
 bytes32 constant EVM_CHAIN_KEY = keccak256("bitty.chain.evm");
+
+// Guard config: the yearly premium price in whole US dollars. Unset, premium costs
+// {DEFAULT_PREMIUM_YEARLY_PRICE}, so it is for sale on a chain whose guard was never configured.
+bytes32 constant PREMIUM_YEARLY_PRICE_KEY = keccak256("bitty.premium.yearlyPrice");
+
+uint256 constant DEFAULT_PREMIUM_YEARLY_PRICE = 99;
+
+uint256 constant PREMIUM_YEAR = 365 days;
