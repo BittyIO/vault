@@ -15,7 +15,7 @@ import {AutoYield, IBittyV1Vault, VaultLocked} from "../../src/interfaces/IBitty
 import {AssetManagerExpiryInPast} from "../../src/interfaces/IBittyV1DeFi.sol";
 import {
     BITTY_GUARD,
-    MIN_RISK_TIMELOCK,
+    LEGACY_RISK_TIMELOCK,
     PERM_YIELD,
     PERM_SUPPLY,
     PERM_INTENT,
@@ -94,7 +94,7 @@ contract AssetManagerTest is Test {
     function _appoint(uint64 expiresAt) internal {
         vm.prank(owner);
         _f().setAssetManager(manager, expiresAt, MANAGER_PERMS);
-        vm.warp(block.timestamp + MIN_RISK_TIMELOCK);
+        vm.warp(block.timestamp + LEGACY_RISK_TIMELOCK);
     }
 
     // ── what the manager is for ──────────────────────────────────────────────

@@ -8,17 +8,12 @@ import {MockGuard} from "../helpers/MockGuard.sol";
 import {BittyV1VaultDeFiFacet} from "../../src/BittyV1VaultDeFiFacet.sol";
 import {BittyV1Vault} from "../../src/BittyV1Vault.sol";
 import {IBittyV1Owner} from "../../src/interfaces/IBittyV1Owner.sol";
-import {
-    PendingChanges,
-    RiskTimelockTooLong,
-    RiskTimelockTooShort,
-    RiskAllowanceOutOfRange
-} from "../../src/interfaces/IBittyV1Vault.sol";
+import {PendingChanges, RiskTimelockTooLong, RiskAllowanceOutOfRange} from "../../src/interfaces/IBittyV1Vault.sol";
 import {RiskLogic} from "../../src/logic/RiskLogic.sol";
 import {
     BITTY_GUARD,
     MAX_RISK_TIMELOCK,
-    MIN_RISK_TIMELOCK,
+    LEGACY_RISK_TIMELOCK,
     MAX_DAILY_ALLOWANCE,
     LEGACY_DAILY_ALLOWANCE
 } from "../../src/logic/Constants.sol";
@@ -103,10 +98,10 @@ contract RiskRatchetTest is Test {
      */
     function test_aVaultThatSetNothingReadsTheDefaults() public view {
         (uint64 timelock, uint64 sendAllowance, uint64 lossAllowance) = vault.riskSettings();
-        assertEq(timelock, MIN_RISK_TIMELOCK, "a day");
+        assertEq(timelock, LEGACY_RISK_TIMELOCK, "a day");
         assertEq(sendAllowance, LEGACY_DAILY_ALLOWANCE, "10,000 a day");
         assertEq(lossAllowance, LEGACY_DAILY_ALLOWANCE, "10,000 a day");
-        assertEq(MIN_RISK_TIMELOCK, 1 days);
+        assertEq(LEGACY_RISK_TIMELOCK, 1 days);
         assertEq(LEGACY_DAILY_ALLOWANCE, 10_000);
         assertEq(MAX_DAILY_ALLOWANCE, 1_000_000);
     }
@@ -122,39 +117,62 @@ contract RiskRatchetTest is Test {
         _risk(UNCHANGED, 9_000);
         (, allowance) = _cfg();
         assertEq(allowance, 500, "raising it waits");
-        vm.warp(block.timestamp + MIN_RISK_TIMELOCK);
+        vm.warp(block.timestamp + LEGACY_RISK_TIMELOCK);
         (, allowance) = _cfg();
         assertEq(allowance, 9_000, "for the default day");
     }
 
-    /// Above 0, a timelock is at least a day: a shorter one leaves no time to notice and lock.
-    function test_aTimelockAbove0IsAtLeastADay() public {
-        vm.startPrank(owner);
-        vm.expectRevert(RiskTimelockTooShort.selector);
-        vault.updateRisk(IBittyV1Owner.RiskSettings(MIN_RISK_TIMELOCK - 1, UNCHANGED, UNCHANGED));
-        vm.expectRevert(RiskTimelockTooShort.selector);
-        vault.updateRisk(IBittyV1Owner.RiskSettings(1, UNCHANGED, UNCHANGED));
-        vm.stopPrank();
-        _risk(MIN_RISK_TIMELOCK + 1 days, UNCHANGED);
+    /// Since 1.3.1 there is no shortest timelock: under a day is the owner's choice. Lowering
+    /// from the legacy day is a loosening, so it still waits that day.
+    function test_aTimelockUnderADayIsTheOwnersChoice() public {
+        _risk(1 hours, UNCHANGED);
         (uint64 timelock,) = _cfg();
-        assertEq(timelock, MIN_RISK_TIMELOCK + 1 days, "a raise is at once");
+        assertEq(timelock, LEGACY_RISK_TIMELOCK, "lowering waits the day in force");
+        vm.warp(block.timestamp + LEGACY_RISK_TIMELOCK);
+        (timelock,) = _cfg();
+        assertEq(timelock, 1 hours);
+
+        _risk(1, UNCHANGED);
+        vm.warp(block.timestamp + 1 hours);
+        (timelock,) = _cfg();
+        assertEq(timelock, 1, "down to one second");
+
+        _risk(LEGACY_RISK_TIMELOCK + 1 days, UNCHANGED);
+        (timelock,) = _cfg();
+        assertEq(timelock, LEGACY_RISK_TIMELOCK + 1 days, "a raise is at once");
+    }
+
+    /// A short timelock is still a timelock: a loosening waits exactly that long, not a day.
+    function test_aShortTimelockStillDefersALoosening() public {
+        _risk(10 minutes, UNCHANGED);
+        vm.warp(block.timestamp + LEGACY_RISK_TIMELOCK);
+        _risk(UNCHANGED, 500);
+        _risk(UNCHANGED, 9_000);
+        (, uint64 allowance) = _cfg();
+        assertEq(allowance, 500, "raising it waits");
+        vm.warp(block.timestamp + 10 minutes - 1);
+        (, allowance) = _cfg();
+        assertEq(allowance, 500, "not a second early");
+        vm.warp(block.timestamp + 1);
+        (, allowance) = _cfg();
+        assertEq(allowance, 9_000, "after ten minutes, not a day");
     }
 
     /// An older vault reads a day while it has set nothing, and may go to 0: a loosening, so it waits the day.
     function test_theTimelockMayGoToZero() public {
         _risk(0, UNCHANGED);
         (uint64 timelock,) = _cfg();
-        assertEq(timelock, MIN_RISK_TIMELOCK, "waits the day");
+        assertEq(timelock, LEGACY_RISK_TIMELOCK, "waits the day");
         assertEq(vault.pendingChanges().timelock, 0, "0 is reported as 0");
-        assertEq(vault.pendingChanges().timelockAt, block.timestamp + MIN_RISK_TIMELOCK);
+        assertEq(vault.pendingChanges().timelockAt, block.timestamp + LEGACY_RISK_TIMELOCK);
 
-        vm.warp(block.timestamp + MIN_RISK_TIMELOCK);
+        vm.warp(block.timestamp + LEGACY_RISK_TIMELOCK);
         (timelock,) = _cfg();
         assertEq(timelock, 0, "then 0, not the unset day");
 
-        _risk(MIN_RISK_TIMELOCK, UNCHANGED);
+        _risk(LEGACY_RISK_TIMELOCK, UNCHANGED);
         (timelock,) = _cfg();
-        assertEq(timelock, MIN_RISK_TIMELOCK, "raising it is at once");
+        assertEq(timelock, LEGACY_RISK_TIMELOCK, "raising it is at once");
     }
 
     function test_theSendAllowanceIsBounded() public {
@@ -164,7 +182,7 @@ contract RiskRatchetTest is Test {
 
         _risk(UNCHANGED, 1);
         _risk(UNCHANGED, MAX_DAILY_ALLOWANCE);
-        vm.warp(block.timestamp + MIN_RISK_TIMELOCK);
+        vm.warp(block.timestamp + LEGACY_RISK_TIMELOCK);
         (, uint64 allowance) = _cfg();
         assertEq(allowance, MAX_DAILY_ALLOWANCE, "both ends are allowed");
 
@@ -236,13 +254,13 @@ contract RiskRatchetTest is Test {
     function test_shorteningTheWaitIsALoosening() public {
         _risk(3 days, UNCHANGED);
 
-        _risk(MIN_RISK_TIMELOCK, UNCHANGED);
+        _risk(LEGACY_RISK_TIMELOCK, UNCHANGED);
         (uint64 timelock,) = _cfg();
         assertEq(timelock, 3 days, "a shorter wait gives the owner less time to notice");
 
         vm.warp(block.timestamp + 3 days);
         (timelock,) = _cfg();
-        assertEq(timelock, MIN_RISK_TIMELOCK);
+        assertEq(timelock, LEGACY_RISK_TIMELOCK);
     }
 
     /**
@@ -252,7 +270,7 @@ contract RiskRatchetTest is Test {
     function test_theTimelockCannotBeShortenedToBypassItself() public {
         _risk(7 days, 500);
 
-        _risk(MIN_RISK_TIMELOCK, UNCHANGED);
+        _risk(LEGACY_RISK_TIMELOCK, UNCHANGED);
         (uint64 timelock,) = _cfg();
         assertEq(timelock, 7 days, "still a week");
 
@@ -264,12 +282,12 @@ contract RiskRatchetTest is Test {
 
         vm.warp(block.timestamp + 6 days);
         (timelock, allowance) = _cfg();
-        assertEq(timelock, MIN_RISK_TIMELOCK, "the wait is down to a day now");
+        assertEq(timelock, LEGACY_RISK_TIMELOCK, "the wait is down to a day now");
         assertEq(allowance, 9_000, "and the loosening landed on the old schedule, not the new one");
     }
 
     function test_lengtheningTheTimelockIsImmediate() public {
-        _risk(MIN_RISK_TIMELOCK, UNCHANGED);
+        _risk(LEGACY_RISK_TIMELOCK, UNCHANGED);
         _risk(30 days, UNCHANGED);
         (uint64 timelock,) = _cfg();
         assertEq(timelock, 30 days, "more time to notice is always safe");

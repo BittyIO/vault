@@ -16,7 +16,7 @@ import {IBittyV1Vault} from "../../src/interfaces/IBittyV1Vault.sol";
 import {OwnershipNotRenounceable, InvalidRelayedCalldata} from "../../src/interfaces/IBittyV1Vault.sol";
 import {IBittyV1Owner} from "../../src/interfaces/IBittyV1Owner.sol";
 import {ImplementationNotRegistered, VaultNotNewer} from "../../src/interfaces/IBittyV1Vault.sol";
-import {BITTY_GUARD, BITTY_FORWARDER, MIN_RISK_TIMELOCK, MAX_DAILY_ALLOWANCE} from "../../src/logic/Constants.sol";
+import {BITTY_GUARD, BITTY_FORWARDER, LEGACY_RISK_TIMELOCK, MAX_DAILY_ALLOWANCE} from "../../src/logic/Constants.sol";
 
 interface IFacet {
     function getAutoYieldings(address[] calldata assets) external view returns (address[] memory);
@@ -68,7 +68,7 @@ contract VaultCoreTest is Test {
         vault.transferOwnership(next);
         assertEq(vault.owner(), owner, "waits out the timelock");
 
-        vm.warp(block.timestamp + MIN_RISK_TIMELOCK);
+        vm.warp(block.timestamp + LEGACY_RISK_TIMELOCK);
         assertEq(vault.owner(), next, "and then it is done, with no second call");
     }
 
