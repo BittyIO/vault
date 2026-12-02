@@ -23,7 +23,7 @@ import { setAddressConstant, setBytes32Constant } from "./codegen.mjs";
 const abi = AbiCoder.defaultAbiCoder();
 
 /** The logic libraries the vault delegatecalls, as Deploy.s.sol deploys them. */
-export const LIBRARIES = ["DeFiLogic", "MarketTradeLogic", "TokenAsGasLogic", "RiskLogic", "WhitelistLogic"].map(
+export const LIBRARIES = ["DeFiLogic", "MarketTradeLogic", "TokenAsGasLogic", "RiskLogic", "WhitelistLogic", "PremiumLogic"].map(
   (name) => ({ name, key: `src/logic/${name}.sol:${name}`, file: `${name}.sol` }),
 );
 

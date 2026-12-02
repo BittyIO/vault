@@ -51,6 +51,29 @@ interface IBittyV1VaultFactory {
     ) external;
 
     /**
+     * @notice {activateVault} crediting a referral. The referral is only emitted in {VaultReferred},
+     *         never stored, so whoever reads it reads the event.
+     * @param referral At most 32 bytes, so a caller cannot make every indexer store an arbitrary blob.
+     */
+    function activateVault(bool restrictToOwnAllowList, bytes[] calldata calls, bytes calldata referral) external;
+
+    /**
+     * @notice {activateVaultByAsset} crediting a referral, emitted in {VaultReferred} and never stored.
+     * @param referral At most 32 bytes. Signed by the owner, as a ReferredActivation, so the relayer
+     *        cannot credit itself or anyone else with the owner's vault.
+     */
+    function activateVaultByAsset(
+        address owner,
+        address asset,
+        uint256 amount,
+        bool restrictToOwnAllowList,
+        bytes[] calldata calls,
+        bytes calldata referral,
+        uint256 deadline,
+        bytes calldata signature
+    ) external;
+
+    /**
      * @notice Get the vault address for a given owner.
      * @param owner The address of the owner.
      * @return vault The address of the vault.

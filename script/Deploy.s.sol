@@ -34,6 +34,7 @@ import {MarketTradeLogic} from "../src/logic/MarketTradeLogic.sol";
 import {TokenAsGasLogic} from "../src/logic/TokenAsGasLogic.sol";
 import {RiskLogic} from "../src/logic/RiskLogic.sol";
 import {WhitelistLogic} from "../src/logic/WhitelistLogic.sol";
+import {PremiumLogic} from "../src/logic/PremiumLogic.sol";
 
 /**
  * @title Deploy
@@ -114,11 +115,13 @@ contract Deploy is DeployScript {
         _deployLibrary("TokenAsGasLogic", address(TokenAsGasLogic), type(TokenAsGasLogic).creationCode);
         _deployLibrary("RiskLogic", address(RiskLogic), type(RiskLogic).creationCode);
         _deployLibrary("WhitelistLogic", address(WhitelistLogic), type(WhitelistLogic).creationCode);
+        _deployLibrary("PremiumLogic", address(PremiumLogic), type(PremiumLogic).creationCode);
         saveAddress("DEFI_LOGIC", address(DeFiLogic));
         saveAddress("MARKET_TRADE_LOGIC", address(MarketTradeLogic));
         saveAddress("TOKEN_AS_GAS_LOGIC", address(TokenAsGasLogic));
         saveAddress("RISK_LOGIC", address(RiskLogic));
         saveAddress("WHITELIST_LOGIC", address(WhitelistLogic));
+        saveAddress("PREMIUM_LOGIC", address(PremiumLogic));
     }
 
     /**

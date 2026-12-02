@@ -82,10 +82,28 @@ contract BittyV1VaultFactory is EIP712, UUPSUpgradeable {
     bytes32 private constant _VAULT_PROXY_INITCODE_HASH =
         0xa2268803d8f227cb4a2a12b068deee34869044ce8ceb1d3d6bbfdcca0a33a151;
 
+    /**
+     * @dev The referral is signed for the same reason as `calls`: the relayer submits the activation,
+     *      and must not be able to credit itself or anyone else with the owner's vault. A type of its
+     *      own, not a field added to {_ACTIVATION_TYPEHASH}, so signatures wallets already produce for
+     *      the plain activation stay valid, and neither kind can pass as the other.
+     */
+    bytes32 private constant _REFERRED_ACTIVATION_TYPEHASH = keccak256(
+        "ReferredActivation(address owner,address stableCoinAddress,uint256 feeAmount,bool restrictToOwnAllowList,bytes[] calls,bytes referral,uint256 deadline)"
+    );
+
+    /**
+     * @dev Bounds what an arbitrary caller can make every indexer of {VaultReferred} store: the event is
+     *      the referral's only record, and anything longer than a code is not one.
+     */
+    uint256 private constant _MAX_REFERRAL_LENGTH = 32;
+
     error NotOwner();
     error VaultProxyInitCodeDrift();
+    error ReferralTooLong();
 
     event VaultActivated(address indexed owner, address vault);
+    event VaultReferred(address indexed owner, address indexed vault, bytes referral);
 
     constructor() EIP712("BittyV1VaultFactory", "1") {
         if (
@@ -121,6 +139,52 @@ contract BittyV1VaultFactory is EIP712, UUPSUpgradeable {
     ) external returns (address vault) {
         _checkActivationSignature(owner, asset, amount, restrictToOwnAllowList, calls, deadline, signature);
         return _deploy(owner, asset, amount, restrictToOwnAllowList, calls);
+    }
+
+    /**
+     * @dev Overloads rather than a new parameter on {activateVault} and {activateVaultByAsset}, so that
+     *      every existing caller and signature keeps working unchanged.
+     */
+    function activateVault(bool restrictToOwnAllowList, bytes[] calldata calls, bytes calldata referral)
+        external
+        returns (address vault)
+    {
+        _checkReferral(referral);
+        vault = _deploy(msg.sender, address(0), 0, restrictToOwnAllowList, calls);
+        emit VaultReferred(msg.sender, vault, referral);
+    }
+
+    function activateVaultByAsset(
+        address owner,
+        address asset,
+        uint256 amount,
+        bool restrictToOwnAllowList,
+        bytes[] calldata calls,
+        bytes calldata referral,
+        uint256 deadline,
+        bytes calldata signature
+    ) external returns (address vault) {
+        _checkReferral(referral);
+        if (block.timestamp > deadline) revert ActivationSignatureExpired();
+        bytes32 structHash = keccak256(
+            abi.encode(
+                _REFERRED_ACTIVATION_TYPEHASH,
+                owner,
+                asset,
+                amount,
+                restrictToOwnAllowList,
+                _hashCalls(calls),
+                keccak256(referral),
+                deadline
+            )
+        );
+        _checkSigner(owner, structHash, signature);
+        vault = _deploy(owner, asset, amount, restrictToOwnAllowList, calls);
+        emit VaultReferred(owner, vault, referral);
+    }
+
+    function _checkReferral(bytes calldata referral) private pure {
+        if (referral.length > _MAX_REFERRAL_LENGTH) revert ReferralTooLong();
     }
 
     function _deploy(address owner, address asset, uint256 amount, bool restrictToOwnAllowList, bytes[] calldata calls)
@@ -168,6 +232,10 @@ contract BittyV1VaultFactory is EIP712, UUPSUpgradeable {
                 _ACTIVATION_TYPEHASH, owner, asset, feeAmount, restrictToOwnAllowList, _hashCalls(calls), deadline
             )
         );
+        _checkSigner(owner, structHash, signature);
+    }
+
+    function _checkSigner(address owner, bytes32 structHash, bytes calldata signature) private view {
         if (!SignatureChecker.isValidSignatureNow(owner, _hashTypedDataV4(structHash), signature)) {
             revert InvalidActivationSignature();
         }

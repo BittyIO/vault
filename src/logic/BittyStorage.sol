@@ -87,6 +87,13 @@ struct RiskConfig {
 struct ProtocolInstance {
     address clone;
     uint32 version;
+    /**
+     * Whether the clone has the premium functions (IBittyV1PremiumAdapter), asked once when it is
+     * cloned or upgraded, so a fee-charging call pays nothing to know which function to call. In the
+     * bytes the first two fields leave free, so reading it costs nothing either; false on every clone
+     * from before 1.3.0 until its next upgrade.
+     */
+    bool premium;
 }
 
 struct DeFiStorage {
@@ -124,6 +131,12 @@ struct VaultStorage {
      */
     bool unsetRiskIsDefault;
     bool unsetIsOpen; // set at initialize from 1.1.1: an unset timelock reads 0, an unset allowance no limit
+    /**
+     * When the vault's premium ends (see {PremiumLogic}); 0 if it never bought any. Fills the last 8
+     * bytes of this slot, which no older version used and which most calls read anyway, so an
+     * adapter asking {BittyV1Vault-isPremium} pays for no extra cold read.
+     */
+    uint64 premiumUntil;
 
     mapping(uint256 => Deferred) whitelistedRecipientDeferred;
     mapping(uint256 => WhitelistEntry) whitelistedRecipient;
@@ -151,6 +164,26 @@ struct VaultStorage {
     address vaultOwner;
     mapping(uint32 => uint64) lockEpochClosedAt;
     address pendingOwner;
+    /**
+     * The chain a whitelisted recipient is on, by id; 0, as every entry made before 1.2.0 reads,
+     * for this chain. Another chain's recipient is paid only by a bridge
+     * ({IBittyV1DeFi-bridgeToWhitelistedRecipient}), never by a payout here.
+     */
+    mapping(uint256 => uint256) whitelistedRecipientChain;
+    /**
+     * A whitelisted recipient's full 32-byte address on a chain whose addresses do not fit 20
+     * bytes (Solana), by id; zero for every other entry, whose address is its
+     * {WhitelistEntry.recipient}. Such an entry's {WhitelistEntry.recipient} holds the low 20
+     * bytes, so the list reads it as present.
+     */
+    mapping(uint256 => bytes32) whitelistedRecipientAccount;
+    /**
+     * When the vault's current run of premium began; a renewal before {premiumUntil} keeps it. The
+     * yield adapters charge the premium rate only on the share of a gain earned since then, so
+     * premium bought just before a withdrawal does not cut the fee on what was earned without it.
+     * Its own slot, read only for a vault that has bought premium.
+     */
+    uint64 premiumSince;
 }
 
 library BittyStorage {

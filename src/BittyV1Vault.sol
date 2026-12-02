@@ -10,6 +10,7 @@ import {WhitelistLogic} from "./logic/WhitelistLogic.sol";
 import {TokenAsGasLogic} from "./logic/TokenAsGasLogic.sol";
 import {RiskLogic} from "./logic/RiskLogic.sol";
 import {LockLib} from "./logic/LockLib.sol";
+import {PremiumLogic} from "./logic/PremiumLogic.sol";
 import {BittyStorage, VaultStorage} from "./logic/BittyStorage.sol";
 import {WETH} from "solmate/tokens/WETH.sol";
 import {IERC721} from "openzeppelin-contracts/contracts/token/ERC721/IERC721.sol";
@@ -244,6 +245,31 @@ contract BittyV1Vault is BittyV1VaultBase {
 
     function disableTokenAsGas() external onlyOwner notLocked {
         TokenAsGasLogic.disableTokenAsGas();
+    }
+
+    /**
+     * Refused under a lock, as any other payment the owner key alone can make.
+     */
+    function buyPremium(address asset) external onlyOwner notLocked returns (uint64) {
+        return PremiumLogic.buy(asset);
+    }
+
+    function isPremium() external view returns (bool) {
+        return block.timestamp < BittyStorage.vault().premiumUntil;
+    }
+
+    function premiumUntil() external view returns (uint64) {
+        return BittyStorage.vault().premiumUntil;
+    }
+
+    /**
+     * One call for the yield adapters, which need both ends. A vault that never bought premium
+     * answers from the slot it has already read, without touching {VaultStorage-premiumSince}.
+     */
+    function premiumPeriod() external view returns (uint64 since, uint64 until) {
+        VaultStorage storage $ = BittyStorage.vault();
+        until = $.premiumUntil;
+        if (until != 0) since = $.premiumSince;
     }
 
     function payRelayerFee(address asset, uint256 amount) external {

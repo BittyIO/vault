@@ -57,6 +57,11 @@ interface IBittyV1Owner {
     }
 
     event WhitelistedRecipientSet(uint256 indexed id, address recipient);
+    /**
+     * @notice A whitelisted recipient on another chain, paid only by a bridge. See
+     *         {IBittyV1DeFi-addWhitelistedRecipientOn}.
+     */
+    event WhitelistedRecipientSetOn(uint256 indexed id, uint256 chainId, bytes32 recipient);
     event WhitelistedRecipientsRemoved(uint256[] ids);
     event WhitelistedRecipientRemovalQueued(uint256 indexed id, uint64 effectiveAt);
 
@@ -76,6 +81,7 @@ interface IBittyV1Owner {
     event Retrieved721(address indexed contractAddress, uint256 indexed tokenId, address indexed to);
     event TokenAsGasSet(bool enabled, address[] assets, uint64 dailyLimit);
     event ActivationFeePaid(address indexed asset, uint256 amount);
+    event PremiumBought(address indexed asset, uint256 amount, uint64 premiumUntil);
     event RelayerFeePaid(address indexed asset, uint256 amount, uint256 spentToday, uint256 remainingToday);
 
     event LockLevelSet(uint8 level, uint64 closedEpoch);
