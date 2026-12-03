@@ -10,6 +10,7 @@ import {PaymentCore} from "./logic/PaymentCore.sol";
 import {BittyStorage} from "./logic/BittyStorage.sol";
 import {RiskLogic} from "./logic/RiskLogic.sol";
 import {WhitelistLogic} from "./logic/WhitelistLogic.sol";
+import {PremiumLogic} from "./logic/PremiumLogic.sol";
 import {IBittyV1Guard, PROTOCOL_INTENT} from "guard-contracts/src/interfaces/IBittyV1Guard.sol";
 import {IBittyV1IntentProtocol} from "protocol-contracts/src/interfaces/IBittyV1IntentProtocol.sol";
 import {IERC20} from "openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
@@ -312,6 +313,14 @@ contract BittyV1VaultDeFiFacet is BittyV1AccountBase {
         bytes[] memory uids = new bytes[](1);
         uids[0] = uid;
         DeFiLogic.cancelIntentOrders(intent, uids);
+    }
+
+    /**
+     * Anyone may send it, as only Bitty's pass signer can make one: Bitty's relayer brings premium
+     * bought on another chain here, paying the gas. Accepted under a lock, since it only lowers fees.
+     */
+    function applyPremiumPass(uint64 since, uint64 until, bytes calldata signature) external {
+        PremiumLogic.applyPass(owner(), since, until, signature);
     }
 
     function updateProtocols(address[] calldata add, address[] calldata remove)

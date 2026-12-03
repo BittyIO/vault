@@ -84,6 +84,7 @@ interface IBittyV1Owner {
     event TokenAsGasSet(bool enabled, address[] assets, uint64 dailyLimit);
     event ActivationFeePaid(address indexed asset, uint256 amount);
     event PremiumBought(address indexed asset, uint256 amount, uint64 premiumUntil);
+    event PremiumPassApplied(uint64 premiumSince, uint64 premiumUntil);
     event RelayerFeePaid(address indexed asset, uint256 amount, uint256 spentToday, uint256 remainingToday);
 
     event LockLevelSet(uint8 level, uint64 closedEpoch);

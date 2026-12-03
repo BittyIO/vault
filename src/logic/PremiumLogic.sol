@@ -6,7 +6,14 @@ import {IERC20} from "openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
 import {IERC20Metadata} from "openzeppelin-contracts/contracts/token/ERC20/extensions/IERC20Metadata.sol";
 import {SafeERC20} from "openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
 import {Math} from "openzeppelin-contracts/contracts/utils/math/Math.sol";
-import {InsufficientBalance, InvalidAsset} from "../interfaces/IBittyV1Vault.sol";
+import {ECDSA} from "openzeppelin-contracts/contracts/utils/cryptography/ECDSA.sol";
+import {MessageHashUtils} from "openzeppelin-contracts/contracts/utils/cryptography/MessageHashUtils.sol";
+import {
+    InsufficientBalance,
+    InvalidAsset,
+    PremiumPassInvalid,
+    PremiumPassNotNewer
+} from "../interfaces/IBittyV1Vault.sol";
 import {IBittyV1Owner} from "../interfaces/IBittyV1Owner.sol";
 import {BittyStorage, VaultStorage} from "./BittyStorage.sol";
 import {PriceLib} from "./PriceLib.sol";
@@ -15,7 +22,8 @@ import {
     BITTY_FEE_COLLECTOR,
     PREMIUM_YEARLY_PRICE_KEY,
     DEFAULT_PREMIUM_YEARLY_PRICE,
-    PREMIUM_YEAR
+    PREMIUM_YEAR,
+    PREMIUM_PASS_SIGNER_KEY
 } from "./Constants.sol";
 
 /**
@@ -30,6 +38,14 @@ import {
  */
 library PremiumLogic {
     using SafeERC20 for IERC20;
+
+    // EIP-712 with no chainId and no verifyingContract in the domain, on purpose: one pass is good for
+    // every vault the owner has, on every chain, TRON included (the owner's key is the same 20 bytes
+    // there). Replaying it is harmless, as a pass only ever extends premium to the end it names.
+    bytes32 private constant PASS_DOMAIN_SEPARATOR = keccak256(
+        abi.encode(keccak256("EIP712Domain(string name,string version)"), keccak256("Bitty Premium"), keccak256("1"))
+    );
+    bytes32 private constant PASS_TYPEHASH = keccak256("PremiumPass(address owner,uint64 since,uint64 until)");
 
     /**
      * Bought while still premium, the year adds after the current end, so renewing early loses
@@ -75,5 +91,33 @@ library PremiumLogic {
         uint256 unit = 10 ** IERC20Metadata(asset).decimals();
         uint256 unitUsd = PriceLib.usdValue(asset, 0, unit, Math.Rounding.Floor, feed, quoteFeed);
         return Math.mulDiv(price * 1e18, unit, unitUsd, Math.Rounding.Ceil);
+    }
+
+    /**
+     * Premium bought on another chain, signed by the guard's pass signer. The signer can only lower
+     * this vault's fees, never move its money; a leaked key costs Bitty fees until the guard swaps it.
+     *
+     * `since` is when the owner's run began where they paid. Adopting it keeps the time-split yield
+     * fee honest across chains: the owner paid for premium from then, but never earlier. A run that
+     * meets or overlaps this vault's own stays one run; one after a gap starts afresh, as a buy does.
+     */
+    function applyPass(address vaultOwner, uint64 since, uint64 until, bytes calldata signature) external {
+        if (since >= until || since > block.timestamp) revert PremiumPassInvalid();
+        address signer = IBittyV1Guard(BITTY_GUARD).getAddress(PREMIUM_PASS_SIGNER_KEY);
+        bytes32 digest = MessageHashUtils.toTypedDataHash(
+            PASS_DOMAIN_SEPARATOR, keccak256(abi.encode(PASS_TYPEHASH, vaultOwner, since, until))
+        );
+        (address recovered, ECDSA.RecoverError err,) = ECDSA.tryRecover(digest, signature);
+        if (signer == address(0) || err != ECDSA.RecoverError.NoError || recovered != signer) {
+            revert PremiumPassInvalid();
+        }
+
+        VaultStorage storage $ = BittyStorage.vault();
+        uint64 current = $.premiumUntil;
+        if (until <= current) revert PremiumPassNotNewer();
+        if (current < since) $.premiumSince = since;
+        else if (since < $.premiumSince) $.premiumSince = since;
+        $.premiumUntil = until;
+        emit IBittyV1Owner.PremiumPassApplied($.premiumSince, until);
     }
 }
