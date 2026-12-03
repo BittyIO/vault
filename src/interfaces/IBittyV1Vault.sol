@@ -28,6 +28,8 @@ error GasBudgetExceeded();
 error GasBudgetTooHigh();
 error InvalidRelayedCalldata();
 error InvalidAsset();
+error PremiumPassInvalid();
+error PremiumPassNotNewer();
 
 error PaymentExceedsRiskCap();
 error PaymentExceedsPeriodLimit();
@@ -321,6 +323,15 @@ interface IBittyV1Vault {
      *         A run that has ended still answers, so a gain earned during it keeps its premium share.
      */
     function premiumPeriod() external view returns (uint64 since, uint64 until);
+
+    /**
+     * @notice Bring premium bought on another chain to this vault, with a pass signed by the guard's
+     *         pass signer (EIP-712, domain "Bitty Premium" version "1", no chain or contract in the
+     *         domain, so one pass serves the owner's vaults everywhere). Anyone may send it.
+     * @dev The pass names the vault's owner and the run's `since` and `until`. It only extends:
+     *      an `until` at or before this vault's own end reverts with {PremiumPassNotNewer}.
+     */
+    function applyPremiumPass(uint64 since, uint64 until, bytes calldata signature) external;
 
     /**
      * @notice Auto yield an asset.

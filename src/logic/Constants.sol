@@ -74,3 +74,9 @@ bytes32 constant PREMIUM_YEARLY_PRICE_KEY = keccak256("bitty.premium.yearlyPrice
 uint256 constant DEFAULT_PREMIUM_YEARLY_PRICE = 99;
 
 uint256 constant PREMIUM_YEAR = 365 days;
+
+// Guard config: the key that signs premium passes, so premium bought on one chain reaches the
+// owner's vaults on the others. Unset, no pass is accepted. A pass names no chain, so this key is
+// what keeps networks apart: testnet guards must name a different signer from mainnet guards, or
+// premium bought with test money would hold on mainnet.
+bytes32 constant PREMIUM_PASS_SIGNER_KEY = keccak256("bitty.premium.passSigner");

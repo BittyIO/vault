@@ -55,8 +55,10 @@ export async function deploy({ chain, plan, network, deployerAddress }) {
     console.log("WARNING: no relayer in the network config - the forwarder has no relayer");
   }
 
-  // 4. keeper trusts the forwarder
-  if (!(await chain.read(v.keeper.address, "function trustedForwarders(address) view returns (bool)", [forwarder]))) {
+  // 4. keeper trusts the forwarder. A new build brings a new keeper, which a dry run has not
+  //    deployed: there is nothing to ask yet, and the step is still to send.
+  const keeperLive = await chain.hasCode(v.keeper.address);
+  if (!keeperLive || !(await chain.read(v.keeper.address, "function trustedForwarders(address) view returns (bool)", [forwarder]))) {
     await chain.send(v.keeper.address, "function setForwarder(address,bool)", [forwarder, true], { label: "keeper.setForwarder" });
   }
 
