@@ -5,7 +5,6 @@ import {
     NotInitialized,
     PendingChanges,
     RiskTimelockTooLong,
-    RiskTimelockTooShort,
     TimelockNeedsLimits,
     RiskAllowanceOutOfRange,
     VaultLocked
@@ -15,7 +14,7 @@ import {BittyStorage, VaultStorage, RiskConfig, TimelockedValue} from "./BittySt
 import {TimelockLib} from "./TimelockLib.sol";
 import {
     MAX_RISK_TIMELOCK,
-    MIN_RISK_TIMELOCK,
+    LEGACY_RISK_TIMELOCK,
     MAX_DAILY_ALLOWANCE,
     LEGACY_DAILY_ALLOWANCE,
     DEFAULT_DAILY_LOSS_ALLOWANCE,
@@ -47,7 +46,7 @@ import {LockLib} from "./LockLib.sol";
  *
  *      Unset is stored as 0 rather than written at initialization. An unset timelock is 0 on a
  *      vault created from 1.1.1 on ({VaultStorage.unsetIsOpen}) and
- *      {MIN_RISK_TIMELOCK} on one created before; a timelock of 0 is stored as
+ *      {LEGACY_RISK_TIMELOCK} on one created before; a timelock of 0 is stored as
  *      {STORED_ZERO}. An unset allowance means one of two things, by
  *      {VaultStorage.unsetIsOpen} and {VaultStorage.unsetRiskIsDefault}: from 1.1.1, no limit
  *      ({NO_LIMIT}); from 1.0.10, sends off and {DEFAULT_DAILY_LOSS_ALLOWANCE} for trades; before
@@ -72,7 +71,7 @@ library RiskLogic {
 
     /**
      * The timelock in force: what the owner set, or while they have set nothing, 0 on a vault
-     * created from 1.1.1 on and {MIN_RISK_TIMELOCK} on one created before.
+     * created from 1.1.1 on and {LEGACY_RISK_TIMELOCK} on one created before.
      */
     function effectiveTimelock(VaultStorage storage $) internal view returns (uint64) {
         return _read(TimelockLib.effective($.riskConfig.timelock), _unsetTimelock($));
@@ -96,7 +95,7 @@ library RiskLogic {
     }
 
     function _unsetTimelock(VaultStorage storage $) private view returns (uint64) {
-        return $.unsetIsOpen ? 0 : MIN_RISK_TIMELOCK;
+        return $.unsetIsOpen ? 0 : LEGACY_RISK_TIMELOCK;
     }
 
     function _unsetSend(VaultStorage storage $) private view returns (uint64) {
@@ -149,7 +148,6 @@ library RiskLogic {
         uint64 timelock = effectiveTimelock(vaultStorage);
         if (settings.timelock != UNCHANGED) {
             if (settings.timelock > MAX_RISK_TIMELOCK) revert RiskTimelockTooLong();
-            if (settings.timelock != 0 && settings.timelock < MIN_RISK_TIMELOCK) revert RiskTimelockTooShort();
             uint64 next = settings.timelock == 0 ? STORED_ZERO : uint64(settings.timelock);
             TimelockLib.setCap(r.timelock, next, settings.timelock < timelock, timelock);
         }

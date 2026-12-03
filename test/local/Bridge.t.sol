@@ -40,7 +40,7 @@ import {
 import {IBittyV1Owner} from "../../src/interfaces/IBittyV1Owner.sol";
 import {
     BITTY_GUARD,
-    MIN_RISK_TIMELOCK,
+    LEGACY_RISK_TIMELOCK,
     ASSET_BRIDGEABLE,
     PROTOCOL_BRIDGE,
     PROTOCOL_MARKET_TRADE_ID
@@ -183,7 +183,7 @@ contract BridgeTest is Test {
     function _enable() internal {
         vm.prank(owner);
         _b().setBridgeEnabled(true);
-        vm.warp(block.timestamp + MIN_RISK_TIMELOCK);
+        vm.warp(block.timestamp + LEGACY_RISK_TIMELOCK);
     }
 
     function _disable() internal {
@@ -231,15 +231,15 @@ contract BridgeTest is Test {
         _aDayTimelock();
         _disable();
         vm.expectEmit(address(vault));
-        emit IBittyV1DeFi.BridgeEnabledSet(true, uint64(block.timestamp + MIN_RISK_TIMELOCK));
+        emit IBittyV1DeFi.BridgeEnabledSet(true, uint64(block.timestamp + LEGACY_RISK_TIMELOCK));
         vm.prank(owner);
         _b().setBridgeEnabled(true);
 
         (bool enabled, uint64 enableAt) = _b().bridgeSettings();
         assertFalse(enabled);
-        assertEq(enableAt, block.timestamp + MIN_RISK_TIMELOCK);
+        assertEq(enableAt, block.timestamp + LEGACY_RISK_TIMELOCK);
 
-        vm.warp(block.timestamp + MIN_RISK_TIMELOCK - 1);
+        vm.warp(block.timestamp + LEGACY_RISK_TIMELOCK - 1);
         vm.expectRevert(BridgeNotEnabled.selector);
         _bridge(address(across), address(usdc), 1_000e6, 0);
 
@@ -266,7 +266,7 @@ contract BridgeTest is Test {
         _b().setBridgeEnabled(true);
         vm.prank(owner);
         _b().setBridgeEnabled(false);
-        vm.warp(block.timestamp + MIN_RISK_TIMELOCK);
+        vm.warp(block.timestamp + LEGACY_RISK_TIMELOCK);
         (bool enabled, uint64 enableAt) = _b().bridgeSettings();
         assertFalse(enabled);
         assertEq(enableAt, 0);
@@ -280,7 +280,7 @@ contract BridgeTest is Test {
 
         vm.prank(owner);
         _b().setBridgeEnabled(true);
-        uint64 at = uint64(block.timestamp + MIN_RISK_TIMELOCK);
+        uint64 at = uint64(block.timestamp + LEGACY_RISK_TIMELOCK);
         assertEq(vault.pendingChanges().bridgeEnableAt, at);
 
         // Once it lands it is no longer pending.
@@ -326,7 +326,7 @@ contract BridgeTest is Test {
         vault.emergencyLock();
         vm.prank(owner);
         vault.unlock();
-        vm.warp(block.timestamp + MIN_RISK_TIMELOCK);
+        vm.warp(block.timestamp + LEGACY_RISK_TIMELOCK);
         (bool enabled,) = _b().bridgeSettings();
         assertFalse(enabled);
     }

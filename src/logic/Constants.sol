@@ -14,8 +14,9 @@ address constant BITTY_VAULT_FACTORY_BOOTSTRAP = 0x2287De18768eD5eC5F75Ed5d0B7e3
 
 uint64 constant MAX_RISK_TIMELOCK = 30 days;
 
-// The shortest timelock above 0, and what an unset one reads as on a vault created before 1.1.1.
-uint64 constant MIN_RISK_TIMELOCK = 1 days;
+// What an unset timelock reads as on a vault created before 1.1.1. Not a floor: since 1.3.1 the
+// owner may set any timelock from 0 to {MAX_RISK_TIMELOCK}.
+uint64 constant LEGACY_RISK_TIMELOCK = 1 days;
 
 uint64 constant MAX_DAILY_ALLOWANCE = 1_000_000;
 
@@ -58,3 +59,17 @@ uint256 constant ANY_EVM_CHAIN = type(uint256).max;
 // chain the guard has not marked is not one, so a new EVM chain needs only the guard's word, and
 // TRON or Solana, never marked, are never sent an EVM recipient's money.
 bytes32 constant EVM_CHAIN_KEY = keccak256("bitty.chain.evm");
+
+// Guard config: the yearly premium price in whole US dollars. Unset, premium costs
+// {DEFAULT_PREMIUM_YEARLY_PRICE}, so it is for sale on a chain whose guard was never configured.
+bytes32 constant PREMIUM_YEARLY_PRICE_KEY = keccak256("bitty.premium.yearlyPrice");
+
+uint256 constant DEFAULT_PREMIUM_YEARLY_PRICE = 99;
+
+uint256 constant PREMIUM_YEAR = 365 days;
+
+// Guard config: the key that signs premium passes, so premium bought on one chain reaches the
+// owner's vaults on the others. Unset, no pass is accepted. A pass names no chain, so this key is
+// what keeps networks apart: testnet guards must name a different signer from mainnet guards, or
+// premium bought with test money would hold on mainnet.
+bytes32 constant PREMIUM_PASS_SIGNER_KEY = keccak256("bitty.premium.passSigner");

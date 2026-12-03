@@ -15,7 +15,7 @@ import {STORED_ZERO, DEFAULT_DAILY_LOSS_ALLOWANCE} from "../../src/logic/Constan
  * A new vault leaves both allowances unset too and reads them as its defaults through
  * {VaultStorage.unsetRiskIsDefault}. A vault created before 1.0.10 has it false, so the state
  * here is: both allowances unset, the flag off. It predates 1.1.1 as well, so its unset timelock
- * reads as {MIN_RISK_TIMELOCK}: {VaultStorage.unsetIsOpen} is off too.
+ * reads as {LEGACY_RISK_TIMELOCK}: {VaultStorage.unsetIsOpen} is off too.
  */
 library LegacySends {
     Vm private constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));

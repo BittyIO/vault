@@ -28,7 +28,9 @@ interface IBittyV1Owner {
      *
      * `timelock` is the single wait in front of everything deferred: a new whitelisted recipient, the
      * removal of one the owner can already pay, an asset-manager grant, a handover of the
-     * vault, and any loosening of these numbers. 0, or 1 to 30 days; above 0, both allowances must be
+     * vault, and any loosening of these numbers. Any number of seconds from 0 to 30 days, the
+     * owner's choice: a short one leaves little time to notice a stolen key and lock the vault
+     * before what it deferred takes effect. Above 0, both allowances must be
      * numbers, not no limit ({TimelockNeedsLimits}), so going back to no limit means lowering the
      * timelock to 0 first, which waits out the timelock in force.
      * `sendDailyAllowance` is the ceiling on what may leave through regular sends, in whole USD per
@@ -81,6 +83,8 @@ interface IBittyV1Owner {
     event Retrieved721(address indexed contractAddress, uint256 indexed tokenId, address indexed to);
     event TokenAsGasSet(bool enabled, address[] assets, uint64 dailyLimit);
     event ActivationFeePaid(address indexed asset, uint256 amount);
+    event PremiumBought(address indexed asset, uint256 amount, uint64 premiumUntil);
+    event PremiumPassApplied(uint64 premiumSince, uint64 premiumUntil);
     event RelayerFeePaid(address indexed asset, uint256 amount, uint256 spentToday, uint256 remainingToday);
 
     event LockLevelSet(uint8 level, uint64 closedEpoch);

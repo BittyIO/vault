@@ -15,7 +15,6 @@ error ReentrantCall();
 
 error ProtectionPeriodNotEnded();
 error RiskTimelockTooLong();
-error RiskTimelockTooShort();
 error TimelockNeedsLimits();
 error RiskAllowanceOutOfRange();
 
@@ -29,6 +28,8 @@ error GasBudgetExceeded();
 error GasBudgetTooHigh();
 error InvalidRelayedCalldata();
 error InvalidAsset();
+error PremiumPassInvalid();
+error PremiumPassNotNewer();
 
 error PaymentExceedsRiskCap();
 error PaymentExceedsPeriodLimit();
@@ -300,6 +301,37 @@ interface IBittyV1Vault {
      *        argument.
      */
     function payRelayerFee(address asset, uint256 amount) external;
+
+    /**
+     * @notice Buy a year of premium from the vault's own balance; owner only, refused under a lock.
+     * @param asset A guard stablecoin, paying the guard's yearly price in whole dollars ($99 if the
+     *        guard sets none); or the vault's wrapped native coin ({gasWrappedAddress}), paying that
+     *        price at the guard's feed.
+     * @return The new end. Bought while premium, the year adds after the current end.
+     */
+    function buyPremium(address asset) external returns (uint64);
+
+    /**
+     * @notice Whether the vault pays the premium fees now: what every fee-charging adapter asks.
+     */
+    function isPremium() external view returns (bool);
+
+    function premiumUntil() external view returns (uint64);
+
+    /**
+     * @notice The vault's current run of premium, `since` to `until`; (0, 0) if it never bought any.
+     *         A run that has ended still answers, so a gain earned during it keeps its premium share.
+     */
+    function premiumPeriod() external view returns (uint64 since, uint64 until);
+
+    /**
+     * @notice Bring premium bought on another chain to this vault, with a pass signed by the guard's
+     *         pass signer (EIP-712, domain "Bitty Premium" version "1", no chain or contract in the
+     *         domain, so one pass serves the owner's vaults everywhere). Anyone may send it.
+     * @dev The pass names the vault's owner and the run's `since` and `until`. It only extends:
+     *      an `until` at or before this vault's own end reverts with {PremiumPassNotNewer}.
+     */
+    function applyPremiumPass(uint64 since, uint64 until, bytes calldata signature) external;
 
     /**
      * @notice Auto yield an asset.

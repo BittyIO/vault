@@ -23,7 +23,7 @@ import {
     BITTY_GUARD,
     BITTY_FORWARDER,
     BITTY_VAULT_BOOTSTRAP,
-    MIN_RISK_TIMELOCK,
+    LEGACY_RISK_TIMELOCK,
     MAX_DAILY_ALLOWANCE,
     PERM_YIELD,
     PERM_SUPPLY,
@@ -232,7 +232,7 @@ contract SafeOwnerTest is Test {
             )
         );
         // The first appointment waits out the vault's timelock, a day until the owner sets one.
-        vm.warp(block.timestamp + MIN_RISK_TIMELOCK);
+        vm.warp(block.timestamp + LEGACY_RISK_TIMELOCK);
         (address manager,,,,,) = BittyV1VaultDeFiFacet(payable(address(vault))).getAssetManagerSettings();
         assertEq(manager, makeAddr("manager"), "and appointed an asset manager");
     }
@@ -250,11 +250,11 @@ contract SafeOwnerTest is Test {
         );
 
         vm.startPrank(eoa);
-        v.updateRisk(IBittyV1Owner.RiskSettings(MIN_RISK_TIMELOCK, MAX_DAILY_ALLOWANCE, MAX_DAILY_ALLOWANCE));
+        v.updateRisk(IBittyV1Owner.RiskSettings(LEGACY_RISK_TIMELOCK, MAX_DAILY_ALLOWANCE, MAX_DAILY_ALLOWANCE));
         v.transferOwnership(address(safe));
         vm.stopPrank();
         assertEq(v.owner(), eoa, "waits out the timelock");
-        vm.warp(block.timestamp + MIN_RISK_TIMELOCK);
+        vm.warp(block.timestamp + LEGACY_RISK_TIMELOCK);
         assertEq(v.owner(), address(safe), "then the Safe holds it, with no second call");
     }
 
