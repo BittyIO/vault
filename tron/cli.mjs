@@ -4,6 +4,8 @@
 //   node cli.mjs probe    --network nile            check the TVM facts this deploy rests on (no key)
 //   node cli.mjs plan     --network nile            write TRON constants into the sources, build, plan
 //   node cli.mjs deploy   --network nile [--dry-run] send the plan
+//   node cli.mjs pass-signer <address> --network nile [--dry-run]
+//                                                   name the premium pass signer on the guard
 //   --rpc <node url>   any command, through another node than the network's fullHost (e.g. Alchemy's,
 //                      key in the path); never written to a file
 //
@@ -16,6 +18,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { id as keccakText } from "ethers";
 import { toBase58, toEvm } from "./lib/address.mjs";
 import { Chain } from "./lib/chain.mjs";
 import { deploy, summary } from "./lib/deploy.mjs";
@@ -138,7 +141,25 @@ switch (command) {
     console.table(Object.fromEntries(Object.entries(addresses).filter(([, v]) => v.base58).map(([k, v]) => [k, v.base58])));
     break;
   }
+  case "pass-signer": {
+    // The key the web signs premium passes with. Nile must name the testnet signer and mainnet the
+    // mainnet one: a guard naming the other family's signer would let testnet purchases carry over.
+    const signer = positionals[1];
+    if (!/^(0x[0-9a-fA-F]{40}|T[1-9A-HJ-NP-Za-km-z]{33})$/.test(signer ?? "")) throw new Error("usage: pass-signer <signer address, 0x or base58>");
+    const guard = guardDeployed().guard;
+    const key = keccakText("bitty.premium.passSigner");
+    const c = chain();
+    const now = await c.read(guard, "function getAddress(bytes32) view returns (address)", [key]);
+    if (now.toLowerCase() === toEvm(signer).toLowerCase()) {
+      console.log(`${network.name}: the guard already names ${toEvm(signer)}`);
+      break;
+    }
+    console.log(`${network.name}: passSigner ${now} -> ${toEvm(signer)}`);
+    await c.send(guard, "function setAddress(bytes32,address)", [key, toEvm(signer)], { label: "guard.setAddress(passSigner)" });
+    if (!values["dry-run"]) console.log(`  now: ${await c.read(guard, "function getAddress(bytes32) view returns (address)", [key])}`);
+    break;
+  }
   default:
-    console.error("usage: node cli.mjs <probe|plan|deploy> --network <nile|mainnet> [--dry-run]");
+    console.error("usage: node cli.mjs <probe|plan|deploy|pass-signer> --network <nile|mainnet> [--dry-run]");
     process.exit(1);
 }
