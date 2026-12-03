@@ -15,7 +15,7 @@ import {GrantTooLong, AssetManagerExpiryInPast} from "../../src/interfaces/IBitt
 import {
     BITTY_GUARD,
     MAX_GRANT_DURATION,
-    MIN_RISK_TIMELOCK,
+    LEGACY_RISK_TIMELOCK,
     PERM_YIELD,
     PERM_SUPPLY,
     PERM_INTENT,
@@ -108,7 +108,7 @@ contract AssetManagerGrantTest is Test {
      */
     function _grant(address who, uint64 expiresAt) internal {
         _set(who, expiresAt);
-        vm.warp(block.timestamp + MIN_RISK_TIMELOCK);
+        vm.warp(block.timestamp + LEGACY_RISK_TIMELOCK);
     }
 
     // ── granting ──────────────────────────────────────────────────────────────

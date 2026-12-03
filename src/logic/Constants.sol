@@ -14,8 +14,9 @@ address constant BITTY_VAULT_FACTORY_BOOTSTRAP = 0x382626C090dA4cA15B796EDC5557d
 
 uint64 constant MAX_RISK_TIMELOCK = 30 days;
 
-// The shortest timelock above 0, and what an unset one reads as on a vault created before 1.1.1.
-uint64 constant MIN_RISK_TIMELOCK = 1 days;
+// What an unset timelock reads as on a vault created before 1.1.1. Not a floor: since 1.3.1 the
+// owner may set any timelock from 0 to {MAX_RISK_TIMELOCK}.
+uint64 constant LEGACY_RISK_TIMELOCK = 1 days;
 
 uint64 constant MAX_DAILY_ALLOWANCE = 1_000_000;
 

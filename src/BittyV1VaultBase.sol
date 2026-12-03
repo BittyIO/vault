@@ -28,8 +28,9 @@ import {Strings} from "openzeppelin-contracts/contracts/utils/Strings.sol";
  *         upgrades until it is released, and a forever lock freezes the code for good.
  */
 abstract contract BittyV1VaultBase is BittyV1AccountBase, UUPSUpgradeable {
-    // 1.3.0: premium (PremiumLogic): bought by the year, and asked by every fee-charging adapter.
-    uint256 private constant _VERSION = 1 * 1_000_000 + 3 * 1_000 + 0;
+    // 1.3.1: no shortest timelock; the owner may set any from 0 to 30 days (1.3.0 refused one
+    // under a day). 1.3.0: premium (PremiumLogic), bought by the year.
+    uint256 private constant _VERSION = 1 * 1_000_000 + 3 * 1_000 + 1;
 
     function vaultVersion() external pure virtual returns (uint256) {
         return _VERSION;

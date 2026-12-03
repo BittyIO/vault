@@ -12,7 +12,7 @@ import {VaultLocked} from "../../src/interfaces/IBittyV1Vault.sol";
 import {BittyStorage} from "../../src/logic/BittyStorage.sol";
 import {
     BITTY_GUARD,
-    MIN_RISK_TIMELOCK,
+    LEGACY_RISK_TIMELOCK,
     MAX_DAILY_ALLOWANCE,
     LEGACY_DAILY_ALLOWANCE,
     DEFAULT_DAILY_LOSS_ALLOWANCE,
@@ -64,7 +64,7 @@ contract ExistingVaultRiskTest is Test {
         assertEq(timelock, 0, "new");
         LegacySends.asCreatedBefore109(address(vault));
         (timelock,,) = vault.riskSettings();
-        assertEq(timelock, MIN_RISK_TIMELOCK, "older");
+        assertEq(timelock, LEGACY_RISK_TIMELOCK, "older");
     }
 
     function test_aNewVaultHasNoLimitOnEither() public view {
@@ -88,7 +88,7 @@ contract ExistingVaultRiskTest is Test {
         LegacySends.asCreatedBefore111(address(vault));
         _risk(500, MAX_DAILY_ALLOWANCE);
         _assertRisk(0, DEFAULT_DAILY_LOSS_ALLOWANCE, "only scheduled");
-        vm.warp(block.timestamp + MIN_RISK_TIMELOCK);
+        vm.warp(block.timestamp + LEGACY_RISK_TIMELOCK);
         _assertRisk(500, MAX_DAILY_ALLOWANCE, "a timelock later");
     }
 
@@ -122,7 +122,7 @@ contract ExistingVaultRiskTest is Test {
         _risk(100, 100);
         _risk(MAX_DAILY_ALLOWANCE, MAX_DAILY_ALLOWANCE);
         _assertRisk(100, 100, "only scheduled");
-        vm.warp(block.timestamp + MIN_RISK_TIMELOCK);
+        vm.warp(block.timestamp + LEGACY_RISK_TIMELOCK);
         _assertRisk(MAX_DAILY_ALLOWANCE, MAX_DAILY_ALLOWANCE, "a timelock later");
     }
 
@@ -137,7 +137,7 @@ contract ExistingVaultRiskTest is Test {
         LegacySends.asCreatedWithWrittenDefaults(address(vault));
         _risk(500, MAX_DAILY_ALLOWANCE);
         _assertRisk(0, DEFAULT_DAILY_LOSS_ALLOWANCE, "only scheduled");
-        vm.warp(block.timestamp + MIN_RISK_TIMELOCK);
+        vm.warp(block.timestamp + LEGACY_RISK_TIMELOCK);
         _assertRisk(500, MAX_DAILY_ALLOWANCE, "a timelock later");
     }
 }

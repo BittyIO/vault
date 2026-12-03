@@ -17,7 +17,7 @@ import {
     WHITELIST_VOIDED,
     WHITELIST_REMOVAL_QUEUED
 } from "../../src/interfaces/IBittyV1Vault.sol";
-import {BITTY_GUARD, MIN_RISK_TIMELOCK, MAX_DAILY_ALLOWANCE} from "../../src/logic/Constants.sol";
+import {BITTY_GUARD, LEGACY_RISK_TIMELOCK, MAX_DAILY_ALLOWANCE} from "../../src/logic/Constants.sol";
 
 /**
  * The whitelist read straight from state. It is the vault's way out after a key leaks, so a client
@@ -35,7 +35,7 @@ contract WhitelistReadTest is Test {
     uint256 constant UNCHANGED = type(uint256).max;
     uint64 constant TIMELOCK = 3 days;
     uint256 constant T0 = 1_000_000;
-    uint256 constant T1 = T0 + MIN_RISK_TIMELOCK;
+    uint256 constant T1 = T0 + LEGACY_RISK_TIMELOCK;
 
     function setUp() public {
         vm.warp(T0);

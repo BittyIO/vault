@@ -15,7 +15,6 @@ import {
     PaymentExceedsRiskCap,
     PaymentNotStableCoin,
     RiskAllowanceOutOfRange,
-    RiskTimelockTooShort,
     TimelockNeedsLimits
 } from "../../src/interfaces/IBittyV1Vault.sol";
 import {BITTY_GUARD, MAX_DAILY_ALLOWANCE, NO_LIMIT} from "../../src/logic/Constants.sol";
@@ -202,11 +201,17 @@ contract NoLimitTest is Test {
         assertEq(loss, 100);
     }
 
-    /// A timelock below a day is refused: there would be no time to notice and lock.
-    function test_aTimelockBelowADayIsRefused() public {
+    /// A timelock below a day is accepted (1.3.1), and like any above 0 it needs both allowances set.
+    function test_aTimelockBelowADayIsAccepted() public {
+        _risk(1 hours, 100, 100);
+        (uint64 timelock, uint64 send, uint64 loss) = vault.riskSettings();
+        assertEq(timelock, 1 hours);
+        assertEq(send, 100);
+        assertEq(loss, 100);
+
         vm.prank(owner);
-        vm.expectRevert(RiskTimelockTooShort.selector);
-        vault.updateRisk(IBittyV1Owner.RiskSettings(1 hours, 100, 100));
+        vm.expectRevert(TimelockNeedsLimits.selector);
+        vault.updateRisk(IBittyV1Owner.RiskSettings(1 hours, NO_LIMIT, UNCHANGED));
     }
 
     function test_onlyTheCeilingOrNoLimitIsAccepted() public {
