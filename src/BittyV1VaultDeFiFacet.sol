@@ -323,6 +323,15 @@ contract BittyV1VaultDeFiFacet is BittyV1AccountBase {
         PremiumLogic.applyPass(owner(), since, until, signature);
     }
 
+    /**
+     * Anyone may pay, from their own wallet: the owner from a wallet outside the vault, or someone
+     * giving premium to a vault by its address. The rules are PremiumLogic's; here, not in the vault,
+     * which has no room for it.
+     */
+    function payPremium(address asset) external returns (uint64) {
+        return PremiumLogic.buyFrom(asset);
+    }
+
     function updateProtocols(address[] calldata add, address[] calldata remove)
         external
         onlyOwner

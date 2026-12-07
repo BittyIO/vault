@@ -10,13 +10,14 @@ import {MockGuard} from "../helpers/MockGuard.sol";
 import {MockFeed} from "./MarketTradeGuard.t.sol";
 import {BittyV1VaultDeFiFacet} from "../../src/BittyV1VaultDeFiFacet.sol";
 import {BittyV1Vault} from "../../src/BittyV1Vault.sol";
-import {InsufficientBalance, InvalidAsset, VaultLocked} from "../../src/interfaces/IBittyV1Vault.sol";
+import {IBittyV1Vault, InsufficientBalance, InvalidAsset, VaultLocked} from "../../src/interfaces/IBittyV1Vault.sol";
 import {PriceStale} from "../../src/interfaces/IBittyV1DeFi.sol";
 import {IBittyV1Owner} from "../../src/interfaces/IBittyV1Owner.sol";
 import {BITTY_GUARD, BITTY_FEE_COLLECTOR, PREMIUM_YEARLY_PRICE_KEY, PREMIUM_YEAR} from "../../src/logic/Constants.sol";
 
 /**
- * Premium bought a year at a time from the vault's own balance, and the answer the adapters read.
+ * Premium bought a year at a time, from the vault's own balance or by anyone from their wallet, and
+ * the answer the adapters read.
  */
 contract PremiumTest is Test {
     bytes32 constant VAULT_SLOT = 0x17e3e73c9899a2a21e7ae5b2fc286a77d4903c0979f27baf0730ce5db138e400;
@@ -198,5 +199,117 @@ contract PremiumTest is Test {
         assertEq(address(uint160(w)), address(weth), "gasWrapped");
         assertEq(uint8(w >> 160), 1, "isInitialized");
         assertEq(uint64(w >> 192), vault.premiumUntil(), "premiumUntil");
+    }
+
+    // ── payPremium: anyone pays from their own wallet, by the vault's address ──────────────────
+
+    address payer = makeAddr("payer");
+
+    function _pay(address asset) internal returns (uint64) {
+        vm.prank(payer);
+        return IBittyV1Vault(address(vault)).payPremium(asset);
+    }
+
+    function _fund(MockERC20 token, uint256 amount) internal {
+        token.mint(payer, amount);
+        vm.prank(payer);
+        token.approve(address(vault), type(uint256).max);
+    }
+
+    function test_anyoneCanPayFromTheirOwnWallet() public {
+        _fund(usdc, 1_000e6);
+        uint256 vaultBalance = usdc.balanceOf(address(vault));
+
+        vm.expectEmit(address(vault));
+        emit IBittyV1Owner.PremiumBought(address(usdc), PRICE * 1e6, uint64(block.timestamp + PREMIUM_YEAR));
+        uint64 until = _pay(address(usdc));
+
+        assertEq(until, block.timestamp + PREMIUM_YEAR);
+        assertTrue(vault.isPremium());
+        assertEq(usdc.balanceOf(BITTY_FEE_COLLECTOR), PRICE * 1e6);
+        assertEq(usdc.balanceOf(payer), 1_000e6 - PRICE * 1e6, "the payer paid");
+        assertEq(usdc.balanceOf(address(vault)), vaultBalance, "the vault's money is untouched");
+        (uint64 since,) = vault.premiumPeriod();
+        assertEq(since, block.timestamp);
+    }
+
+    function test_theOwnerCanPayFromAWalletOutsideTheVault() public {
+        usdc.mint(owner, 500e6);
+        vm.startPrank(owner);
+        usdc.approve(address(vault), PRICE * 1e6);
+        IBittyV1Vault(address(vault)).payPremium(address(usdc));
+        vm.stopPrank();
+        assertTrue(vault.isPremium());
+        assertEq(usdc.balanceOf(owner), 500e6 - PRICE * 1e6);
+    }
+
+    function test_payingWorksWithAnEmptyVault() public {
+        uint256 all = usdc.balanceOf(address(vault));
+        vm.prank(address(vault));
+        usdc.transfer(address(1), all);
+        _fund(usdc, PRICE * 1e6);
+        _pay(address(usdc));
+        assertTrue(vault.isPremium());
+    }
+
+    function test_payingNeedsTheApproval() public {
+        usdc.mint(payer, 1_000e6);
+        vm.prank(payer);
+        vm.expectRevert(); // the token refuses the transferFrom
+        IBittyV1Vault(address(vault)).payPremium(address(usdc));
+        assertFalse(vault.isPremium(), "nothing written when the payment fails");
+        assertEq(vault.premiumUntil(), 0);
+    }
+
+    function test_payingInTheWrappedNativeCoinAtItsPrice() public {
+        _fund(weth, 1e18);
+        _pay(address(weth));
+        assertEq(weth.balanceOf(BITTY_FEE_COLLECTOR), 0.04e18); // $120 at $3,000
+        assertEq(weth.balanceOf(address(vault)), 10e18, "the vault's WETH is untouched");
+    }
+
+    function test_payingOnlyAStablecoinOrTheNativeCoin() public {
+        MockERC20 meme = new MockERC20("Meme", "MEME", 18);
+        guard.setAsset(address(meme), 2);
+        _fund(meme, 1e30);
+        vm.prank(payer);
+        vm.expectRevert(InvalidAsset.selector);
+        IBittyV1Vault(address(vault)).payPremium(address(meme));
+    }
+
+    function test_payingAddsAfterABoughtYear() public {
+        uint64 first = _buy();
+        _fund(usdc, 1_000e6);
+        vm.warp(block.timestamp + 50 days);
+        assertEq(_pay(address(usdc)), first + PREMIUM_YEAR, "a paid year follows a bought one");
+        (uint64 since,) = vault.premiumPeriod();
+        assertEq(since, first - PREMIUM_YEAR, "one run");
+    }
+
+    /**
+     * It never spends the vault's money, so an emergency lock does not stop it: someone else can
+     * still renew a locked vault's premium.
+     */
+    function test_aLockedVaultCanStillBePaidFor() public {
+        vm.prank(owner);
+        vault.emergencyLock();
+        _fund(usdc, 1_000e6);
+        _pay(address(usdc));
+        assertTrue(vault.isPremium());
+    }
+
+    function test_aVaultLockedForeverCannotBePaidFor() public {
+        vm.prank(owner);
+        uint256 escape = vault.addWhitelistedRecipient(makeAddr("escape"));
+        vm.warp(block.timestamp + 31 days);
+        wethFeed.set(3_000e8, block.timestamp, block.timestamp);
+        vm.prank(owner);
+        vault.foreverLock(escape);
+
+        _fund(usdc, 1_000e6);
+        vm.prank(payer);
+        vm.expectRevert(VaultLocked.selector);
+        IBittyV1Vault(address(vault)).payPremium(address(usdc));
+        assertEq(usdc.balanceOf(payer), 1_000e6, "the payer keeps their money");
     }
 }

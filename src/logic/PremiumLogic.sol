@@ -12,11 +12,13 @@ import {
     InsufficientBalance,
     InvalidAsset,
     PremiumPassInvalid,
-    PremiumPassNotNewer
+    PremiumPassNotNewer,
+    VaultLocked
 } from "../interfaces/IBittyV1Vault.sol";
 import {IBittyV1Owner} from "../interfaces/IBittyV1Owner.sol";
 import {BittyStorage, VaultStorage} from "./BittyStorage.sol";
 import {PriceLib} from "./PriceLib.sol";
+import {LockLib} from "./LockLib.sol";
 import {
     BITTY_GUARD,
     BITTY_FEE_COLLECTOR,
@@ -28,8 +30,8 @@ import {
 
 /**
  * @title PremiumLogic
- * @notice Premium is bought a year at a time from the vault's own balance, in a stablecoin or in the
- *         chain's native coin (held as {VaultStorage-gasWrapped}). The vault only keeps when it ends:
+ * @notice Premium is bought a year at a time, from the vault's own balance or by anyone from their
+ *         wallet, in a stablecoin or in the chain's native coin (as {VaultStorage-gasWrapped}). The vault only keeps when it ends:
  *         each adapter that charges a fee asks the vault and picks its premium rate.
  *
  * @dev External, so the vault links this rather than carrying its code, which it has no room for.
@@ -52,12 +54,39 @@ library PremiumLogic {
      * nothing.
      */
     function buy(address asset) external returns (uint64 until) {
+        uint256 amount;
+        (amount, until) = _extend(asset);
+        if (IERC20(asset).balanceOf(address(this)) < amount) revert InsufficientBalance();
+        IERC20(asset).safeTransfer(BITTY_FEE_COLLECTOR, amount);
+        emit IBittyV1Owner.PremiumBought(asset, amount, until);
+    }
+
+    /**
+     * The same year at the same price, paid by the caller from their own wallet (they must have
+     * approved the vault for the price) instead of from the vault's balance. A library is reached by
+     * delegatecall, so `msg.sender` is the vault's caller. The vault's own money is never touched, so
+     * whoever pays can only lower this vault's fees: accepted under a lock, refused once locked
+     * forever, where it could buy nothing. Same event as {buy}: Bitty's pass cron carries either kind
+     * to the owner's other vaults.
+     */
+    function buyFrom(address asset) external returns (uint64 until) {
+        if (LockLib.lockedForever()) revert VaultLocked();
+        uint256 amount;
+        (amount, until) = _extend(asset);
+        IERC20(asset).safeTransferFrom(msg.sender, BITTY_FEE_COLLECTOR, amount);
+        emit IBittyV1Owner.PremiumBought(asset, amount, until);
+    }
+
+    /**
+     * The price of a year in `asset`, and the vault's premium moved a year on. Written before the
+     * payment moves, which then reverts it all if it fails.
+     */
+    function _extend(address asset) private returns (uint256 amount, uint64 until) {
         IBittyV1Guard guard = IBittyV1Guard(BITTY_GUARD);
         uint256 price = guard.getUint(PREMIUM_YEARLY_PRICE_KEY);
         if (price == 0) price = DEFAULT_PREMIUM_YEARLY_PRICE;
 
         VaultStorage storage $ = BittyStorage.vault();
-        uint256 amount;
         if ((guard.assetCategory(asset) & ASSET_STABLE_COIN) != 0) {
             amount = price * 10 ** IERC20Metadata(asset).decimals();
         } else if (asset == $.gasWrapped) {
@@ -65,7 +94,6 @@ library PremiumLogic {
         } else {
             revert InvalidAsset();
         }
-        if (IERC20(asset).balanceOf(address(this)) < amount) revert InsufficientBalance();
 
         uint256 from = $.premiumUntil;
         if (from < block.timestamp) {
@@ -74,9 +102,6 @@ library PremiumLogic {
         }
         until = uint64(from + PREMIUM_YEAR);
         $.premiumUntil = until;
-
-        IERC20(asset).safeTransfer(BITTY_FEE_COLLECTOR, amount);
-        emit IBittyV1Owner.PremiumBought(asset, amount, until);
     }
 
     /**
