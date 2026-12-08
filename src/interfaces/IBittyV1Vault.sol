@@ -312,6 +312,15 @@ interface IBittyV1Vault {
     function buyPremium(address asset) external returns (uint64);
 
     /**
+     * @notice Buy a year of premium for this vault from the caller's own wallet; anyone may pay.
+     *         Same asset and price as {buyPremium}; the caller approves the vault for the price
+     *         first. Accepted under a lock (it never touches the vault's money), refused once
+     *         locked forever.
+     * @return The new end. Bought while premium, the year adds after the current end.
+     */
+    function payPremium(address asset) external returns (uint64);
+
+    /**
      * @notice Whether the vault pays the premium fees now: what every fee-charging adapter asks.
      */
     function isPremium() external view returns (bool);
